@@ -1,0 +1,70 @@
+﻿name: "DevMind Governance Check"
+description: "Evaluate a Terraform plan against a DevMind governance backend and block or escalate risky changes before they reach production."
+author: "DevMind"
+
+inputs:
+  backend_url:
+    description: "Base URL of your DevMind backend (e.g. https://your-devmind-instance.example.com). Required — you must run your own instance."
+    required: true
+  payload_path:
+    description: "Path to the terraform plan JSON file (output of `terraform show -json`)."
+    required: true
+  agent_id:
+    description: "Identifier for the agent/pipeline making this change."
+    required: false
+    default: "github-actions"
+  change_type:
+    description: "DevMind change_type value."
+    required: false
+    default: "terraform_plan"
+  surface:
+    description: "DevMind surface value."
+    required: false
+    default: "infrastructure"
+  affects_production:
+    description: 'Whether this change affects production ("true"/"false").'
+    required: false
+    default: "true"
+  blast_radius:
+    description: "Optional blast radius (process, service, cluster, account, org)."
+    required: false
+    default: ""
+  fail_on:
+    description: "Comma-separated list of decisions that should fail this step."
+    required: false
+    default: "BLOCK,ESCALATE"
+  audit_only:
+    description: 'If "true", never fail the step — just report the decision.'
+    required: false
+    default: "false"
+
+outputs:
+  decision:
+    description: "The governance decision returned by DevMind (ALLOW, REVIEW, BLOCK, ESCALATE)."
+    value: ${{ steps.evaluate.outputs.decision }}
+  risk_score:
+    description: "The numeric risk score returned by DevMind."
+    value: ${{ steps.evaluate.outputs.risk_score }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Evaluate change with DevMind
+      id: evaluate
+      shell: bash
+      env:
+        DEVMIND_BACKEND_URL: ${{ inputs.backend_url }}
+        DEVMIND_PAYLOAD_PATH: ${{ inputs.payload_path }}
+        DEVMIND_AGENT_ID: ${{ inputs.agent_id }}
+        DEVMIND_CHANGE_TYPE: ${{ inputs.change_type }}
+        DEVMIND_SURFACE: ${{ inputs.surface }}
+        DEVMIND_AFFECTS_PRODUCTION: ${{ inputs.affects_production }}
+        DEVMIND_BLAST_RADIUS: ${{ inputs.blast_radius }}
+        DEVMIND_FAIL_ON: ${{ inputs.fail_on }}
+        DEVMIND_AUDIT_ONLY: ${{ inputs.audit_only }}
+      run: python3 "${{ github.action_path }}/scripts/evaluate.py"
